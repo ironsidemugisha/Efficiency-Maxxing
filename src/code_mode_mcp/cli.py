@@ -55,7 +55,7 @@ def _hub_run(fn):
 
 
 def _ids(xs):
-    return None if not xs or xs == ["all"] else xs
+    return None if xs == ["all"] else xs
 
 
 def build_parser():
@@ -187,6 +187,9 @@ def _dispatch(a):  # noqa: C901 - one branch per command, flat on purpose
         source = "schedule" if a.scheduled else "cli"
 
         async def go(hub):
+            if down := library.down_servers(hub, code):
+                print(library.down_message(hub, down, name))
+                return 4
             if name and (changed := library.stale(name, hub.tools)):
                 print(f"[stale] tools used by {name!r} changed since it was saved: {', '.join(changed)}. "
                       f"Not run. Update the script and `maxx save {name} FILE` again.")
@@ -201,7 +204,8 @@ def _dispatch(a):  # noqa: C901 - one branch per command, flat on purpose
                 if approvals.confirm_all(gate.held):
                     print("\n".join(await approvals.run_items(hub, gate.held)))
                 else:
-                    approvals.save_pending(approvals.load_pending() + gate.held)
+                    with approvals.locked():
+                        approvals.save_pending(approvals.load_pending() + gate.held)
                     print(f"[dry run] {len(gate.held)} write(s) NOT made. Saved as pending: "
                           "`maxx approve all` to make them, `maxx reject all` to drop them.")
             elif gate.held:
@@ -234,8 +238,13 @@ def _dispatch(a):  # noqa: C901 - one branch per command, flat on purpose
         if not items:
             print("nothing waiting for approval")
         for i in items:
-            print(f"{i['id']}  {i['tool']}  from {i.get('source') or '?'}\n    {json.dumps(i['args'], default=str)[:500]}")
+            print(f"{i['id']}  {i['tool']}  from {i.get('source') or '?'}  [{approvals.describe(i)}]\n"
+                  f"    {json.dumps(i['args'], default=str)[:500]}")
         return 0
+    if a.cmd in ("approve", "reject") and not a.ids:
+        print(f"say which writes: `maxx {a.cmd} ID [ID...]` or `maxx {a.cmd} all` (see `maxx pending`)",
+              file=sys.stderr)
+        return 2
     if a.cmd == "approve":
         if not approvals.load_pending():
             print("nothing waiting for approval")

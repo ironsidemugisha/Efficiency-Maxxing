@@ -1,6 +1,7 @@
 """The MCP server that Claude connects to."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -31,8 +32,10 @@ use the maxx tool instead of calling tools one at a time.
    compact results, not raw dumps.
 3. If the script errors, read the traceback and the [failed tool call(s)] list,
    fix the script and rerun. [auth] means the user must sign in again: show them
-   the link or message. Tool results are usually text or JSON; print a small
-   sample first if you don't know the shape.
+   the link or message. [server down] means a server isn't connected: tell the
+   user, don't rewrite the script. [server crashed] on a write means it may have
+   happened: check before running it again. Tool results are usually text or
+   JSON; print a small sample first if you don't know the shape.
 4. Writes (send, delete, create, update...) are held, not made. The result lists
    them. Show the user that list; call maxx_approve(ids) only after they say yes.
 5. maxx(code, save_as="name") stores a script that worked; maxx_rerun("name")
@@ -59,6 +62,7 @@ mcp = FastMCP("maxx", instructions=INSTRUCTIONS, lifespan=lifespan)
 
 async def _hub() -> Hub:
     await HUB.ready()
+    await HUB.revive()   # give servers that failed earlier another chance
     return HUB
 
 
@@ -146,6 +150,8 @@ async def maxx_rerun(name: str = "", timeout_seconds: int = 300) -> str:
     except (ValueError, FileNotFoundError) as e:
         return str(e)
     hub = await _hub()
+    if down := library.down_servers(hub, code):
+        return library.down_message(hub, down, name)
     if changed := library.stale(name, hub.tools):
         return (f"[stale] The tools this workflow uses changed since it was saved ({', '.join(changed)}). "
                 "It was not run. Get fresh stubs with maxx_tools, rewrite it, and save it again with "
@@ -162,7 +168,7 @@ async def maxx_pending() -> str:
     if not items:
         return "Nothing waiting for approval."
     return "\n".join(f"{i['id']}: {i['tool']}({json.dumps(i['args'], default=str)[:400]}) from {i.get('source')}"
-                     for i in items)
+                     f" [{approvals.describe(i)}]" for i in items)
 
 
 @mcp.tool(annotations=ToolAnnotations(destructiveHint=True))
@@ -173,7 +179,10 @@ async def maxx_approve(ids: list[str], reject: bool = False) -> str:
     if reject:
         return f"Rejected {approvals.reject(sel)} write(s)."
     hub = await _hub()
-    return "\n".join(await approvals.approve(hub, sel)) or "No matching held writes."
+    # Shielded: if the request times out or is cancelled, the approval still finishes
+    # and records each result, so a retry sees "done" instead of sending again.
+    job = asyncio.ensure_future(approvals.approve(hub, sel))
+    return "\n".join(await asyncio.shield(job)) or "No matching held writes."
 
 
 @mcp.tool()

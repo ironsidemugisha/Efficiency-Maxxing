@@ -16,6 +16,7 @@ import os
 import plistlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -90,10 +91,43 @@ def _label(name: str) -> str:
     return f"com.maxx.{name}"
 
 
+def _in_uv_cache(exe: str) -> bool:
+    """uvx runs maxx from a throwaway env in uv's cache (…/uv/archive-v0/<hash>/).
+    `uv cache clean` or an upgrade deletes it, so a schedule must not point there."""
+    return any(p.startswith("archive-v") for p in Path(exe).parts)
+
+
+def _install_source() -> str | None:
+    """Where this maxx was installed from (PEP 610 direct_url.json), as a `uvx --from` value."""
+    try:
+        from importlib.metadata import distribution
+        d = json.loads(distribution("code-mode-mcp").read_text("direct_url.json") or "{}")
+    except Exception:  # noqa: BLE001
+        return None
+    url = d.get("url") or ""
+    vcs = d.get("vcs_info") or {}
+    if vcs.get("vcs") == "git":
+        rev = vcs.get("requested_revision")
+        return "git+" + url + (f"@{rev}" if rev else "")
+    if url.startswith("file://"):
+        from urllib.parse import unquote, urlparse
+        return unquote(urlparse(url).path)
+    return None
+
+
+def _launcher() -> str:
+    """The command a scheduled job uses to start maxx. A Python inside uv's cache
+    disappears on `uv cache clean`, so then go through uvx like Claude does."""
+    if _in_uv_cache(sys.executable):
+        src, uvx = _install_source(), shutil.which("uvx")
+        if src and uvx:
+            return f"{shlex.quote(uvx)} --from {shlex.quote(src)} maxx"
+    return f"{shlex.quote(sys.executable)} -m code_mode_mcp.cli"
+
+
 def _shell_command(name: str) -> str:
-    py = shlex.quote(sys.executable)
     home = shlex.quote(str(HOME_DIR))
-    return f"CODE_MODE_HOME={home} exec {py} -m code_mode_mcp.cli run {shlex.quote(name)} --scheduled"
+    return f"CODE_MODE_HOME={home} exec {_launcher()} run {shlex.quote(name)} --scheduled"
 
 
 def _shell() -> str:

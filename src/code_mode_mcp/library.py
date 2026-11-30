@@ -69,11 +69,48 @@ def stale(name: str, tools: dict) -> list[str]:
     return [n for n in meta["tools"] if n not in tools] or meta["tools"]
 
 
+def down_servers(hub, code: str) -> list[str]:
+    """Configured servers this script calls (server__tool) that are not connected."""
+    from .hub import pyident
+    return [n for n, st in hub.servers.items()
+            if not st.session and re.search(rf"\b{re.escape(pyident(n))}__\w", code)]
+
+
+def down_message(hub, down: list[str], name: str = "") -> str:
+    what = f"workflow {name!r}" if name else "this script"
+    lines = [f"[server down] {what} uses {', '.join(map(repr, down))}, which is not connected, so it was not run:"]
+    lines += [f"  {n}: {hub.servers[n].error or 'not connected'}" for n in down]
+    lines.append("Nothing is wrong with the script. Fix the server (run `maxx check` in a terminal), then rerun.")
+    return "\n".join(lines)
+
+
+_NAME_ERR = re.compile(r"NameError: name '(\w+)' is not defined")
+
+
+def _explain_name_error(hub, error: str) -> str:
+    """A script calling a tool of a server that isn't connected gets a bare NameError.
+    Say which server is down instead of leaving Claude to guess."""
+    m = _NAME_ERR.search(error or "")
+    if not m or "__" not in m.group(1):
+        return error
+    from .hub import pyident
+    fn = m.group(1)
+    for n, st in hub.servers.items():
+        if fn.startswith(pyident(n) + "__"):
+            if not st.session:
+                return error + (f"\n[server down] {n!r} is not connected ({st.error or 'not connected'}), "
+                                "so its tools don't exist in this run. Run `maxx check` in a terminal.")
+            return error + f"\n[unknown tool] {n!r} has no tool {fn!r}. Run maxx_tools to see its tools."
+    return error
+
+
 async def execute(hub, code: str, *, name: str = "", source: str = "cli", mode: str = "queue",
                   timeout: float = 300, ask_fn=None):
     """Run code through the write gate, log the run, return (RunResult, gate)."""
     gate = approvals.WriteGate(hub, mode=mode, source=f"{source}:{name}" if name else source, ask_fn=ask_fn)
     res = await sandbox.run(code, list(hub.tools), gate, timeout=timeout)
+    if res.error:
+        res.error = _explain_name_error(hub, res.error)
     runlog.log_run(source=source, name=name, ok=not (res.error or res.timed_out), seconds=res.seconds,
                    tool_calls=res.tool_calls, cost_usd=gate.ai_cost, held_writes=len(gate.held),
                    error=res.error or ("timed out" if res.timed_out else None))

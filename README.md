@@ -163,6 +163,8 @@ On macOS a schedule is a launchd agent (`~/Library/LaunchAgents/com.maxx.<name>.
 | `maxx run NAME --yes` | Writes run (use for scripts you trust) |
 | From Claude, or a scheduled run | Held as pending. `maxx pending` lists them, `maxx approve all` (or an id) makes them, `maxx reject all` drops them |
 
+Approvals are safe to retry. Each write is marked as in progress before it is made, so two approvals at once, or Claude retrying one that timed out, make it only once. A run that is retried holds the same write once, not twice. If the outcome of a write is unknown (its server died mid-call, or the approval was cut off), `maxx pending` marks it **OUTCOME UNKNOWN** and `approve all` skips it. Check whether it happened, then `maxx approve ID` to retry it or `maxx reject ID` to drop it.
+
 Set `CODE_MODE_WRITES=allow` on the MCP server to turn holding off for Claude (not recommended).
 
 ### 3. Usage dashboard
@@ -230,8 +232,9 @@ Yes. It depends on things that change: the MCP SDK, Python, Google's APIs, and y
 | What breaks | How you'd know | Fix |
 |---|---|---|
 | **Your Google sign-in expires** (most common, every few weeks or months) | Output says **`[auth] 'google' needs you to sign in again`** and usually includes a link | Open the link, approve, and say "maxx it" again. About 1 minute. |
-| **A server is misconfigured or won't start** | **`[server down] 'google' is not connected (...)`** | Run `maxx check` to see the exact error, then fix `servers.json` or the missing env var. |
-| **A server crashes mid-run** | **`[server crashed] ... was restarted`**. maxx restarts it automatically. | Usually nothing. Check whether that one call happened, then rerun. |
+| **A server is misconfigured or won't start** | **`[server down] 'google' is not connected (...)`**. A saved workflow that needs it is not run. maxx tries the server again at most every 30 s. | Run `maxx check` to see the exact error, then fix `servers.json` or the missing env var. |
+| **A server crashes mid-run** | **`[server crashed] ... was restarted`**. maxx restarts it once, even if many parallel calls hit it. Nothing is retried automatically. | If it says *It only reads*, just rerun. If it says *It is a write*, check whether it happened first. |
+| **GitHub can't find a macOS runner** | The tests run fails with the macOS jobs **Cancelled** and 0 steps run. The annotation says *"The job was not acquired by Runner"*. | Nothing is wrong with maxx. Re-run the failed jobs later. |
 | **Rate limits** | **`[rate limit] ...`** | Wait a minute, or ask Claude to make fewer calls. |
 | **The script itself has a bug** | `[error]` with a Python traceback. Claude normally fixes and reruns it without asking. | Nothing. |
 | **A new MCP SDK or Python release breaks maxx** | The **tests badge** at the top turns red. CI runs every Monday and on every push, on macOS and Linux. | Update the code (usually a small change), then reinstall with `uv cache clean` and restart Claude. |
@@ -249,7 +252,8 @@ Every failure lists which tool failed and why under `[N failed tool call(s)]`, s
 - **Docker mode fails:** make sure Docker Desktop is running (`docker info`).
 - **A scheduled run didn't happen:** check `maxx schedules`, then `~/.config/maxx/logs/<name>.log`. `maxx fire <name>` runs it through launchd right now. If the log says the API key is missing, export it in `~/.zshrc` (not only in one Terminal tab).
 - **Claude says a write is "held":** that's the approval gate. Say yes to let Claude call `maxx_approve`, or run `maxx approve all`.
-- **`[stale]` when running a workflow:** a tool it uses changed its parameters. Re-save the fixed script with `maxx save NAME FILE`.
+- **`[stale]` when running a workflow:** a tool it uses changed its parameters. Re-save the fixed script with `maxx save NAME FILE`. (If the server is only down, you get `[server down]` instead, and the script doesn't need changing.)
+- **`maxx approve` with no ids does nothing:** name the writes (`maxx approve ab12cd34`) or say `all`.
 - **`robots.txt disallows fetching`:** the site asked bots not to fetch that page. Use the site's API, or set `MAXX_WEB_IGNORE_ROBOTS=1` if you're allowed to.
 - **Job hunt says a source failed:** a company in `GREENHOUSE`/`LEVER` doesn't use that board. Remove it from the list.
 

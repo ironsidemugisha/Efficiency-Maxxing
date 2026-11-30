@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 
 from mcp import ClientSession, StdioServerParameters
@@ -18,6 +19,8 @@ from mcp.client.streamable_http import streamablehttp_client
 
 log = logging.getLogger("maxx")
 CONNECT_TIMEOUT = 90
+REVIVE_AFTER = 30        # seconds before a server that failed to connect is tried again
+REVIVE_WAIT = 15         # how long a tool call waits for that retry
 
 
 class ToolCallError(Exception):
@@ -42,7 +45,9 @@ class ServerState:
     error: str | None = None
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     stop: asyncio.Event = field(default_factory=asyncio.Event)
+    closed: asyncio.Event = field(default_factory=asyncio.Event)   # set when this connection ends
     task: asyncio.Task | None = None
+    failed_at: float = 0.0
 
 
 def pyident(s: str) -> str:
@@ -55,6 +60,7 @@ class Hub:
         self.servers = {n: ServerState(n, s) for n, s in servers.items()}
         self.tools: dict[str, ToolInfo] = {}
         self._started = False
+        self._restart_locks: dict[str, asyncio.Lock] = {}
 
     # ------------------------------------------------------------ lifecycle
     def start(self):
@@ -110,10 +116,14 @@ class Hub:
         except BaseException as e:  # noqa: BLE001 - report any startup failure per server
             if not isinstance(e, asyncio.CancelledError):
                 st.error = f"{type(e).__name__}: {e}"[:500]
+                st.failed_at = time.monotonic()
                 log.warning("server %s failed: %s", st.name, st.error)
         finally:
+            if st.session is None and not st.error and not st.stop.is_set():
+                st.error, st.failed_at = "connection ended", time.monotonic()
             st.session = None
             st.ready.set()
+            st.closed.set()   # wakes calls still waiting on this connection
 
     # ------------------------------------------------------------ calls
     def status(self) -> dict[str, str]:
@@ -125,18 +135,59 @@ class Hub:
                 out[n] = f"error: {st.error}" if st.error else "connecting"
         return out
 
-    async def restart(self, name: str):
-        """Reconnect one server (after its process died or its connection dropped)."""
-        st = self.servers[name]
-        st.stop.set()
-        if st.task:
-            await asyncio.wait([st.task], timeout=10)
-        for k in [k for k, t in self.tools.items() if t.server == name]:
-            del self.tools[k]
-        fresh = ServerState(name, st.spec)
-        self.servers[name] = fresh
-        fresh.task = asyncio.create_task(self._run(fresh))
-        await asyncio.wait_for(fresh.ready.wait(), CONNECT_TIMEOUT + 5)
+    async def restart(self, name: str, broken: ServerState | None = None):
+        """Reconnect one server (after its process died or its connection dropped).
+
+        broken: the connection the caller saw fail. When several calls fail at once
+        (parallel()), only the first restarts the server; the rest reuse the new one."""
+        lock = self._restart_locks.setdefault(name, asyncio.Lock())
+        async with lock:
+            st = self.servers[name]
+            if broken is not None and st is not broken:
+                return   # someone already replaced that connection
+            st.stop.set()
+            if st.task:
+                await asyncio.wait([st.task], timeout=10)
+            for k in [k for k, t in self.tools.items() if t.server == name]:
+                del self.tools[k]
+            fresh = ServerState(name, st.spec)
+            self.servers[name] = fresh
+            fresh.task = asyncio.create_task(self._run(fresh))
+            await asyncio.wait_for(fresh.ready.wait(), CONNECT_TIMEOUT + 5)
+
+    async def revive(self, wait: float = REVIVE_WAIT):
+        """Try again to connect servers that failed earlier (at most every REVIVE_AFTER
+        seconds each), so one bad start doesn't leave a server down for the whole session."""
+        now = time.monotonic()
+        due = [n for n, st in self.servers.items()
+               if st.ready.is_set() and not st.session and not st.spec.get("_missing_env")
+               and now - st.failed_at >= REVIVE_AFTER]
+        if not due:
+            return
+        for n in due:
+            self.servers[n].failed_at = now   # don't start a second retry while this one runs
+        tasks = [asyncio.create_task(self.restart(n, self.servers[n])) for n in due]
+        done, _ = await asyncio.wait(tasks, timeout=wait)
+        for t in done:
+            t.exception()  # retrieved; a failed retry just leaves the server down
+
+    async def _call_once(self, st: ServerState, info: ToolInfo, args: dict):
+        """One call on one connection. Raises ConnectionError if that connection ends
+        before the answer arrives, instead of waiting forever."""
+        call = asyncio.ensure_future(st.session.call_tool(info.name, args))
+        closed = asyncio.ensure_future(st.closed.wait())
+        try:
+            done, _ = await asyncio.wait({call, closed}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            closed.cancel()
+            if not call.done():
+                call.cancel()
+        if call in done:
+            try:
+                return call.result()
+            except asyncio.CancelledError:
+                raise ConnectionError("connection closed") from None
+        raise ConnectionError("connection closed")
 
     async def call(self, pyname: str, args: dict):
         info = self.tools.get(pyname)
@@ -147,30 +198,13 @@ class Hub:
             raise ToolCallError(f"[server down] {info.server!r} is not connected ({st.error}). "
                                 f"Run `maxx check` in a terminal to see why.")
         try:
-            res = await st.session.call_tool(info.name, args)
+            res = await self._call_once(st, info, args)
         except McpError as e:
             if "connection closed" not in str(e).lower():
                 raise ToolCallError(_explain(info, str(e))) from None
-            # The server died mid-call. Don't retry it (the call may have had side
-            # effects); restart the server so the next call works.
-            log.warning("%s: died during %s, restarting", info.server, info.name)
-            try:
-                await self.restart(info.server)
-            except Exception:  # noqa: BLE001
-                pass
-            raise ToolCallError(f"[server crashed] {info.server!r} died during {info.name} and was "
-                                f"restarted. Check whether the call took effect before retrying.") from None
-        except Exception as e:  # noqa: BLE001 - connection dropped: reconnect once and retry
-            log.warning("%s: connection lost (%s), reconnecting", info.server, type(e).__name__)
-            try:
-                await self.restart(info.server)
-                st = self.servers[info.server]
-                if not st.session:
-                    raise RuntimeError(st.error or "reconnect failed")
-                res = await st.session.call_tool(info.name, args)
-            except Exception as e2:  # noqa: BLE001
-                raise ToolCallError(f"[server down] {info.server!r} crashed and could not be restarted "
-                                    f"({type(e2).__name__}: {e2}). Run `maxx check`.") from None
+            await self._after_crash(st, info, args)   # always raises
+        except Exception:  # noqa: BLE001 - the connection dropped or the server died
+            await self._after_crash(st, info, args)   # always raises
         texts = []
         for c in res.content:
             if getattr(c, "type", "") == "text":
@@ -193,6 +227,23 @@ class Hub:
             except (ValueError, TypeError):
                 pass
         return text
+
+    async def _after_crash(self, st: ServerState, info: ToolInfo, args: dict):
+        """The connection broke during a call. Restart the server once (however many
+        parallel calls saw it break) and report. Nothing is retried automatically:
+        a write may already have happened, and a call that crashed the server would
+        crash it again."""
+        from .approvals import is_write   # late import: approvals imports this module
+        log.warning("%s: died during %s, restarting", info.server, info.name)
+        try:
+            await self.restart(info.server, st)
+        except Exception:  # noqa: BLE001
+            pass
+        fresh = self.servers[info.server]
+        state = "was restarted" if fresh.session else f"could not be restarted ({fresh.error})"
+        advice = ("It is a write: check whether it took effect before trying again."
+                  if is_write(info) else "It only reads, so it is safe to run again.")
+        raise ToolCallError(f"[server crashed] {info.server!r} died during {info.name} and {state}. {advice}")
 
 
 _AUTH = re.compile(r"\b(401|403|unauthori[sz]ed|forbidden|invalid[_ ]grant|token (has )?expired|"

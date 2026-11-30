@@ -1,0 +1,39 @@
+[run 0] price_gbp                  maxx_cold OK     2.3s  llm=1  tools=2   tok=358    $0.0002  ans='211.87'  via claude-haiku-5-5
+[run 0] eu_revenue_usd             maxx_cold OK     3.1s  llm=1  tools=19  tok=529    $0.0003  ans='2206.25'  via claude-haiku-5-5
+[run 0] top_us_customer            maxx_cold OK     4.5s  llm=1  tools=19  tok=849    $0.0004  ans='C7'  via claude-haiku-5-5
+[run 0] apac_distinct_products     maxx_cold OK     2.1s  llm=1  tools=7   tok=314    $0.0001  ans='13'  via claude-haiku-5-5
+[run 0] electronics_revenue_eur    maxx_cold OK     6.3s  llm=1  tools=41  tok=1238   $0.0006  ans='2441.67'  via claude-haiku-5-5
+
+Batch: sending every task once through the Message Batches API ...
+  batch in_progress, 5 processing
+  batch in_progress, 5 processing
+  batch in_progress, 5 processing
+  batch in_progress, 5 processing
+  batch in_progress, 5 processing
+  batch in_progress, 5 processing
+  batch in_progress, 5 processing
+  batch in_progress, 5 processing
+  batch in_progress, 5 processing
+[batch] price_gbp                  OK  $0.00008 route=claude-haiku-5-5 (batch):ok
+[batch] eu_revenue_usd             OK  $0.00013 route=claude-haiku-5-5 (batch):ok
+[batch] top_us_customer            OK  $0.00025 route=claude-haiku-5-5 (batch):ok
+[batch] apac_distinct_products     OK  $0.00013 route=claude-haiku-5-5 (batch):ok
+[batch] electronics_revenue_eur    OK  $0.00036 route=claude-haiku-5-5 (batch):ok
+Batch turnaround: 189s
+
+Summary (claude-sonnet-5-5, 1 run(s), tool latency 0.15s)
+mode       accuracy  median s  mean s LLM calls   tokens cache rd   cost $   $/task
+-----------------------------------------------------------------------------------
+maxx_cold      100%       3.1     3.6       1.0      658      614   0.0016  0.00032
+maxx_batch     100%       0.0     0.0       1.0      749      491   0.0009  0.00019
+
+Per task, median wall seconds:
+  price_gbp                  maxx_cold=2.3s  maxx_batch=0.0s
+  eu_revenue_usd             maxx_cold=3.1s  maxx_batch=0.0s
+  top_us_customer            maxx_cold=4.5s  maxx_batch=0.0s
+  apac_distinct_products     maxx_cold=2.1s  maxx_batch=0.0s
+  electronics_revenue_eur    maxx_cold=6.3s  maxx_batch=0.0s
+
+maxx_cold: which model wrote the winning script: claude-haiku-5-5=5
+
+Raw rows: results/results_batch.csv

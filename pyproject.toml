@@ -5,7 +5,11 @@ description = "maxx: code mode for Claude. One MCP server that wraps all your ot
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["mcp>=1.25,<2", "beautifulsoup4>=4.12"]
+dependencies = [
+    "mcp>=1.25,<2",
+    "beautifulsoup4>=4.12",
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
 
 [project.optional-dependencies]
 api = ["anthropic>=1"]

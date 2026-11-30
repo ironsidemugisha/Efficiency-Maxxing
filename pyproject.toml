@@ -1,0 +1,19 @@
+[project]
+name = "code-mode-mcp"
+version = "0.1.0"
+description = "maxx: code mode for Claude. One MCP server that wraps all your other MCP tools so Claude writes one script that calls them all, instead of dozens of slow tool calls."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["mcp>=1.25,<2"]
+
+[project.scripts]
+maxx = "code_mode_mcp.cli:main"
+code-mode-mcp = "code_mode_mcp.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/code_mode_mcp"]

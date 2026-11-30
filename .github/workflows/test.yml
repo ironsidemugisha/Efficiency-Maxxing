@@ -1,0 +1,29 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 14 * * 1"   # every Monday 14:17 UTC: catches breakage from new MCP SDK / Python releases
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install (latest allowed dependencies)
+        run: |
+          uv venv --python ${{ matrix.python }}
+          uv pip install -e .
+      - name: End-to-end tests (fake Gmail/Calendar, no secrets)
+        run: .venv/bin/python tests/test_e2e.py
+      - name: Install the way users do (uvx from this commit)
+        run: uvx --from . maxx --version

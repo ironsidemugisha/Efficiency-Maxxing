@@ -1,0 +1,45 @@
+[run 0] price_gbp                  baseline  OK     2.7s  llm=2  tools=2   tok=2020   $0.0051  ans='211.87'
+[run 0] price_gbp                  codemode  OK     1.0s  llm=1  tools=2   tok=625    $0.0020  ans='211.87'
+[run 0] eu_revenue_usd             baseline  OK     8.4s  llm=4  tools=19  tok=8449   $0.0277  ans='2206.25'
+[run 0] eu_revenue_usd             codemode  OK     1.9s  llm=1  tools=19  tok=767    $0.0034  ans='2206.25'
+[run 0] top_us_customer            baseline  OK     8.8s  llm=4  tools=19  tok=8355   $0.0264  ans='C7'
+[run 0] top_us_customer            codemode  OK     2.6s  llm=1  tools=19  tok=784    $0.0035  ans='C7'
+[run 0] apac_distinct_products     baseline  OK     5.9s  llm=3  tools=7   tok=4473   $0.0130  ans='13'
+[run 0] apac_distinct_products     codemode  OK     1.2s  llm=1  tools=7   tok=650    $0.0022  ans='13'
+[run 0] electronics_revenue_eur    baseline  BAD   15.0s  llm=4  tools=41  tok=15859  $0.0520  ans='2441.67 EUR'
+[run 0] electronics_revenue_eur    codemode  OK     4.1s  llm=1  tools=41  tok=1154   $0.0071  ans='2441.67'
+[run 1] price_gbp                  baseline  OK     2.7s  llm=2  tools=2   tok=2020   $0.0051  ans='211.87'
+[run 1] price_gbp                  codemode  OK     1.0s  llm=1  tools=2   tok=625    $0.0020  ans='211.87'
+[run 1] eu_revenue_usd             baseline  OK     9.7s  llm=4  tools=19  tok=8723   $0.0304  ans='2206.25'
+[run 1] eu_revenue_usd             codemode  OK     1.9s  llm=1  tools=19  tok=761    $0.0033  ans='2206.25'
+[run 1] top_us_customer            baseline  OK    10.7s  llm=4  tools=19  tok=8356   $0.0264  ans='C7'
+[run 1] top_us_customer            codemode  OK     2.4s  llm=1  tools=19  tok=784    $0.0035  ans='C7'
+[run 1] apac_distinct_products     baseline  OK     5.5s  llm=3  tools=7   tok=4443   $0.0127  ans='13'
+[run 1] apac_distinct_products     codemode  OK     1.3s  llm=1  tools=7   tok=650    $0.0022  ans='13'
+[run 1] electronics_revenue_eur    baseline  BAD   14.1s  llm=4  tools=41  tok=15850  $0.0519  ans='2441.67 EUR'
+[run 1] electronics_revenue_eur    codemode  OK     3.9s  llm=1  tools=41  tok=1096   $0.0065  ans='2441.67'
+[run 2] price_gbp                  baseline  OK     4.2s  llm=2  tools=2   tok=2020   $0.0051  ans='211.87'
+[run 2] price_gbp                  codemode  OK     1.0s  llm=1  tools=2   tok=633    $0.0021  ans='211.87'
+[run 2] eu_revenue_usd             baseline  OK     9.4s  llm=4  tools=19  tok=8648   $0.0297  ans='2206.25'
+[run 2] eu_revenue_usd             codemode  OK     1.9s  llm=1  tools=19  tok=767    $0.0034  ans='2206.25'
+[run 2] top_us_customer            baseline  OK     8.6s  llm=4  tools=19  tok=8361   $0.0264  ans='C7'
+[run 2] top_us_customer            codemode  OK     2.7s  llm=1  tools=19  tok=784    $0.0035  ans='C7'
+[run 2] apac_distinct_products     baseline  OK     5.1s  llm=3  tools=7   tok=4443   $0.0127  ans='13'
+[run 2] apac_distinct_products     codemode  OK     1.3s  llm=1  tools=7   tok=650    $0.0022  ans='13'
+[run 2] electronics_revenue_eur    baseline  OK    14.7s  llm=4  tools=41  tok=15845  $0.0519  ans='2441.67'
+[run 2] electronics_revenue_eur    codemode  OK     4.0s  llm=1  tools=41  tok=1133   $0.0069  ans='2441.67'
+
+Summary (claude-sonnet-5-5, 3 run(s), tool latency 0.15s)
+mode      accuracy  median s  mean s LLM calls   tokens   cost $
+----------------------------------------------------------------
+baseline       87%       8.6     8.4       3.4     7858   0.3763
+codemode      100%       1.9     2.1       1.0      791   0.0541
+
+Per task, median wall seconds:
+  price_gbp                  baseline=2.7s  codemode=1.0s
+  eu_revenue_usd             baseline=9.4s  codemode=1.9s
+  top_us_customer            baseline=8.8s  codemode=2.6s
+  apac_distinct_products     baseline=5.5s  codemode=1.3s
+  electronics_revenue_eur    baseline=14.7s  codemode=4.0s
+
+Raw rows: results.csv

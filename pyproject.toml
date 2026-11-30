@@ -7,6 +7,9 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = ["mcp>=1.25,<2"]
 
+[project.optional-dependencies]
+api = ["anthropic>=1"]
+
 [project.scripts]
 maxx = "code_mode_mcp.cli:main"
 code-mode-mcp = "code_mode_mcp.cli:main"

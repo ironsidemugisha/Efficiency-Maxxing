@@ -31,6 +31,12 @@ class RunStats:
     wall_seconds: float = 0.0
     error: str | None = None
     scripts: list = field(default_factory=list)
+    model: str | None = None          # maxx modes: which model wrote the script ("cache" on a hit)
+    cache_hit: bool = False
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    cost_usd: float | None = None     # maxx modes compute their own (mixed models, cache pricing)
+    route: str = ""
 
 
 def _call(client, stats, **kw):

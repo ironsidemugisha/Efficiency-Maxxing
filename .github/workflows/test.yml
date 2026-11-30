@@ -22,8 +22,13 @@ jobs:
       - name: Install (latest allowed dependencies)
         run: |
           uv venv --python ${{ matrix.python }}
-          uv pip install -e .
+          uv pip install -e ".[api]"
       - name: End-to-end tests (fake Gmail/Calendar, no secrets)
         run: .venv/bin/python tests/test_e2e.py
+      - name: API-mode tests (routing, caches, tool search, batch; fake model)
+        run: .venv/bin/python tests/test_agent.py
+      - name: Benchmark self-test (fake model, no API key)
+        working-directory: benchmark
+        run: ../.venv/bin/python selftest.py
       - name: Install the way users do (uvx from this commit)
         run: uvx --from . maxx --version

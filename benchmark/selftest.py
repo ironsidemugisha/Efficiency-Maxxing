@@ -71,6 +71,24 @@ class FakeMessages:
         return msg([blk_text(f"ANSWER: {round(total, 2)}")], "end_turn")
 
 
+class FakeAsyncMessages:
+    """maxx modes: Haiku writes a broken script, Sonnet a good one."""
+    def __init__(self):
+        self.calls = []
+
+    async def create(self, **kw):
+        self.calls.append(kw["model"])
+        script = BROKEN_SCRIPT if kw["model"] == "claude-haiku-5-5" else GOOD_SCRIPT
+        return NS(content=[blk_text(f"```python\n{script}```")], stop_reason="end_turn",
+                  usage=NS(input_tokens=300, output_tokens=120, cache_read_input_tokens=600,
+                           cache_creation_input_tokens=0))
+
+
+class FakeAsyncClient:
+    def __init__(self):
+        self.messages = FakeAsyncMessages()
+
+
 class FakeClient:
     def __init__(self, **kw):
         self.messages = FakeMessages(**kw)
@@ -102,9 +120,15 @@ if __name__ == "__main__":
     check(s.llm_calls == 2 and s.answer is not None, "code mode fixes a crashing script on retry")
 
     # 4. full benchmark on one task with the fake model
-    rows, summary = bench.main(["--runs", "1", "--tasks", "eu_revenue_usd", "--model", "fake",
-                                "--out", "/tmp/selftest_results.csv"], client=FakeClient())
-    check(all(r["correct"] for r in rows), "both modes get the right answer")
+    ac = FakeAsyncClient()
+    rows, summary = bench.main(["--runs", "2", "--tasks", "eu_revenue_usd", "--model", "fake",
+                                "--out", "/tmp/selftest_results.csv"], client=FakeClient(), aclient=ac)
+    check(all(r["correct"] for r in rows), "all modes get the right answer")
     check(summary["codemode"]["llm_calls"] < summary["baseline"]["llm_calls"],
           "code mode uses fewer model round trips")
+    cold = [r for r in rows if r["mode"] == "maxx_cold"]
+    check(all(r["model"] == "claude-sonnet-5-5" for r in cold), "maxx escalates from Haiku when its script fails")
+    warm = [r for r in rows if r["mode"] == "maxx"]
+    check(not warm[0]["cache_hit"] and warm[1]["cache_hit"] and warm[1]["llm_calls"] == 0
+          and warm[1]["cost_usd"] == 0, "maxx reruns a repeat task from the script cache for $0")
     print("\nAll self-tests passed.")

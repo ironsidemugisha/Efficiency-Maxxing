@@ -1,6 +1,7 @@
 """The MCP server that Claude connects to."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sys
@@ -8,7 +9,7 @@ from contextlib import asynccontextmanager
 
 from mcp.server.fastmcp import FastMCP
 
-from . import sandbox, stubs
+from . import agent, sandbox, stubs
 from .config import config_path, load_config, workflows_dir
 from .hub import Hub
 
@@ -114,6 +115,9 @@ async def maxx(code: str, timeout_seconds: int = 120, save_as: str = "") -> str:
         d = workflows_dir()
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{save_as}.py").write_text(code)
+        names = agent.used_tools(code, hub.tools)
+        (d / f"{save_as}.json").write_text(json.dumps(
+            {"tools": names, "schema_hash": agent.schema_hash(hub.tools, names)}))
         text += f"\n[saved as workflow {save_as!r}]"
     return text
 
@@ -128,6 +132,14 @@ async def maxx_rerun(name: str = "", timeout_seconds: int = 300) -> str:
     if not NAME_RE.match(name) or not (d / f"{name}.py").exists():
         return f"No workflow named {name!r}."
     hub = await _hub()
+    meta_path = d / f"{name}.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text())
+        if agent.schema_hash(hub.tools, meta["tools"]) != meta["schema_hash"]:
+            changed = [n for n in meta["tools"] if n not in hub.tools] or meta["tools"]
+            return (f"[stale] The tools this workflow uses changed since it was saved ({', '.join(changed)}). "
+                    "It was not run. Get fresh stubs with maxx_tools, rewrite it, and save it again with "
+                    f"maxx(code, save_as={name!r}).")
     res = await sandbox.run((d / f"{name}.py").read_text(), list(hub.tools), hub.call,
                             timeout=max(5, min(timeout_seconds, 900)))
     return res.render()

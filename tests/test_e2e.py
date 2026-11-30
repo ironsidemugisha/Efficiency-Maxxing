@@ -63,6 +63,14 @@ async def main():
         assert "inbox" in text(await s.call_tool("maxx_rerun", {}))
         assert "UNREAD (5)" in text(await s.call_tool("maxx_rerun", {"name": "inbox"}))
 
+        # 3b. a saved workflow whose tools changed schema is refused, not run
+        meta = home / "workflows" / "inbox.json"
+        m = json.loads(meta.read_text())
+        m["schema_hash"] = "0000"
+        meta.write_text(json.dumps(m))
+        out = text(await s.call_tool("maxx_rerun", {"name": "inbox"}))
+        assert out.startswith("[stale]") and "not run" in out, out
+
         # 4. secrets: env is empty in the sandbox, and the key is not in any output
         out = text(await s.call_tool("maxx", {"code":
             "import os\nprint(sorted(os.environ))\nprint(os.environ.get('ANTHROPIC_API_KEY'))"}))

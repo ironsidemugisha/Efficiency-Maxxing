@@ -1,0 +1,66 @@
+run,task,mode,answer,llm_calls,tool_calls,input_tokens,output_tokens,llm_seconds,tool_seconds,wall_seconds,error,model,cache_hit,cache_read_tokens,cache_write_tokens,cost_usd,route,expected,correct
+0,price_gbp,baseline,,0,0,0,0,0.0,0.0,42.99989509396255,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,211.87,False
+0,price_gbp,codemode,211.87,1,2,528,97,13.304539351025596,0.30475973698776215,13.616730345063843,,,False,0,0,0.00203,,211.87,True
+0,price_gbp,maxx_cold,,0,0,0,0,0.0,0.0,0.0,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,211.87,False
+0,price_gbp,maxx,,0,0,0,0,0.0,0.0,0.0,APIConnectionError: Connection error.,,False,0,0,0.0,,211.87,False
+0,eu_revenue_usd,baseline,,0,0,0,0,0.0,0.0,32.79429386393167,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,2206.25,False
+0,eu_revenue_usd,codemode,,0,0,0,0,0.0,0.0,16.254762744065374,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,2206.25,False
+0,eu_revenue_usd,maxx_cold,,0,0,0,0,0.0,0.0,0.0,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,2206.25,False
+0,eu_revenue_usd,maxx,,0,0,0,0,0.0,0.0,0.0,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,2206.25,False
+0,top_us_customer,baseline,,0,0,0,0,0.0,0.0,16.43968239799142,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,C7,False
+0,top_us_customer,codemode,,0,0,0,0,0.0,0.0,67.82940659602173,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,C7,False
+0,top_us_customer,maxx_cold,,0,0,0,0,0.0,0.0,0.0,"APITimeoutError: Request timed out or interrupted. This could be due to a network timeout, dropped connection, or request cancellation. See https://docs.anthropic.com/en/api/errors#long-requests for more details.",,False,0,0,0.0,,C7,False
+0,top_us_customer,maxx,C7,1,19,39,1023,11.35541481000837,0.9403823480242863,12.299867301946506,,claude-haiku-5-5,False,0,614,0.00059,claude-haiku-5-5:ok,C7,True
+0,apac_distinct_products,baseline,13,3,7,3967,546,6.120876670000143,0.315469685010612,6.436645635054447,,,False,0,0,0.01339,,13,True
+0,apac_distinct_products,codemode,13,1,7,532,118,1.3154071839526296,0.5153284618863836,1.8333776019280776,,,False,0,0,0.00224,,13,True
+0,apac_distinct_products,maxx_cold,13,1,7,34,330,1.8131693849572912,0.49063811998348683,2.304199418053031,,claude-haiku-5-5,False,614,0,0.00017,claude-haiku-5-5:ok,13,True
+0,apac_distinct_products,maxx,13,1,7,34,412,1.8399445600807667,0.44111593801062554,2.2832114490447566,,claude-haiku-5-5,False,614,0,0.00022,claude-haiku-5-5:ok,13,True
+0,electronics_revenue_eur,baseline,2441.67 EUR,4,41,13328,2521,38.75196635501925,0.7811598961707205,39.53353772405535,,,False,0,0,0.05187,,2441.67,False
+0,electronics_revenue_eur,codemode,2441.67,1,41,553,562,4.6994289150461555,0.8934804659802467,5.596773833967745,,,False,0,0,0.00673,,2441.67,True
+0,electronics_revenue_eur,maxx_cold,2441.67,1,41,55,1133,4.848721027956344,1.2334807289298624,6.082612990052439,,claude-haiku-5-5,False,614,0,0.00058,claude-haiku-5-5:ok,2441.67,True
+0,electronics_revenue_eur,maxx,2441.67,1,41,55,981,4.3077178359963,1.2271331009687856,5.536966669955291,,claude-haiku-5-5,False,614,0,0.0005,claude-haiku-5-5:ok,2441.67,True
+1,price_gbp,baseline,211.87,2,2,1889,131,3.193872644100338,0.15876687597483397,3.3528982190182433,,,False,0,0,0.00509,,211.87,True
+1,price_gbp,codemode,211.87,1,2,528,97,0.9484840590739623,0.2584554620552808,1.2107475750381127,,,False,0,0,0.00203,,211.87,True
+1,price_gbp,maxx_cold,211.87,1,2,30,273,1.6842870420077816,0.2786221409915015,1.963258222094737,,claude-haiku-5-5,False,614,0,0.00015,claude-haiku-5-5:ok,211.87,True
+1,price_gbp,maxx,211.87,1,2,30,308,1.6866185379913077,0.2776076659793034,1.9662429220043123,,claude-haiku-5-5,False,614,0,0.00016,claude-haiku-5-5:ok,211.87,True
+1,eu_revenue_usd,baseline,2206.25,4,19,7103,1537,9.333275787881576,0.4727364811114967,9.806389697943814,,,False,0,0,0.02958,,2206.25,True
+1,eu_revenue_usd,codemode,2206.25,1,19,537,230,1.5392910660011694,0.5724106549751014,2.116321816109121,,,False,0,0,0.00337,,2206.25,True
+1,eu_revenue_usd,maxx_cold,2206.25,1,19,39,540,2.4461366559844464,0.7588969649514183,3.2053833649260923,,claude-haiku-5-5,False,614,0,0.00028,claude-haiku-5-5:ok,2206.25,True
+1,eu_revenue_usd,maxx,2206.25,1,19,39,618,2.8627794639905915,0.8028678770642728,3.6675432219635695,,claude-haiku-5-5,False,614,0,0.00032,claude-haiku-5-5:ok,2206.25,True
+1,top_us_customer,baseline,C7,4,19,7146,1210,11.811024580034427,0.46907282597385347,12.280449092038907,,,False,0,0,0.02639,,C7,True
+1,top_us_customer,codemode,C7,1,19,537,247,2.1190017119515687,0.5845385990105569,2.706149121047929,,,False,0,0,0.00354,,C7,True
+1,top_us_customer,maxx_cold,C7,1,19,39,539,2.499321870971471,0.7511205630144104,3.2507909759879112,,claude-haiku-5-5,False,614,0,0.00028,claude-haiku-5-5:ok,C7,True
+1,top_us_customer,maxx,C7,0,19,0,0,0.0,0.7682622750289738,0.7698677689768374,,cache,True,0,0,0.0,cache:ok,C7,True
+1,apac_distinct_products,baseline,13,3,7,3967,477,6.3708953488385305,0.3144149240106344,6.685618794988841,,,False,0,0,0.0127,,13,True
+1,apac_distinct_products,codemode,13,1,7,532,118,0.9499331050319597,0.4185028370702639,1.3726773980306461,,,False,0,0,0.00224,,13,True
+1,apac_distinct_products,maxx_cold,13,1,7,34,356,1.757292479975149,0.4384109500097111,2.1962653199443594,,claude-haiku-5-5,False,614,0,0.00019,claude-haiku-5-5:ok,13,True
+1,apac_distinct_products,maxx,13,0,7,0,0,0.0,0.4353624100331217,0.4374796940246597,,cache,True,0,0,0.0,cache:ok,13,True
+1,electronics_revenue_eur,baseline,2441.67,4,41,13328,2513,13.944355717045255,0.7840187780093402,14.728780108969659,,,False,0,0,0.05179,,2441.67,True
+1,electronics_revenue_eur,codemode,2441.67,1,41,553,567,3.4260331370169297,0.8784904760541394,4.3085688930004835,,,False,0,0,0.00678,,2441.67,True
+1,electronics_revenue_eur,maxx_cold,2441.67,1,41,55,1501,6.06302424101159,1.3916421990143135,7.4554174959193915,,claude-haiku-5-5,False,614,0,0.00076,claude-haiku-5-5:ok,2441.67,True
+1,electronics_revenue_eur,maxx,2441.67,0,41,0,0,0.0,1.2373824269743636,1.2390476090367883,,cache,True,0,0,0.0,cache:ok,2441.67,True
+2,price_gbp,baseline,211.87,2,2,1889,131,4.885957886115648,0.15997158898971975,5.04617053293623,,,False,0,0,0.00509,,211.87,True
+2,price_gbp,codemode,211.87,1,2,528,105,1.0225032540038228,0.2580914709251374,1.286585650057532,,,False,0,0,0.00211,,211.87,True
+2,price_gbp,maxx_cold,211.87,1,2,30,301,1.7163131029810756,0.2730389869539067,1.9897513809846714,,claude-haiku-5-5,False,614,0,0.00016,claude-haiku-5-5:ok,211.87,True
+2,price_gbp,maxx,211.87,0,2,0,0,0.0,0.2829984480049461,0.28519789106212556,,cache,True,0,0,0.0,cache:ok,211.87,True
+2,eu_revenue_usd,baseline,2206.25,4,19,7103,1360,8.550139424973167,0.480063189053908,9.030562374042347,,,False,0,0,0.02781,,2206.25,True
+2,eu_revenue_usd,codemode,2206.25,1,19,537,230,1.5177238120231777,0.5792899100342765,2.1003147199517116,,,False,0,0,0.00337,,2206.25,True
+2,eu_revenue_usd,maxx_cold,2206.25,1,19,39,524,2.3036853339290246,0.7638753420906141,3.0679504399886355,,claude-haiku-5-5,False,614,0,0.00027,claude-haiku-5-5:ok,2206.25,True
+2,eu_revenue_usd,maxx,2206.25,0,19,0,0,0.0,0.7621094199130312,0.7636378239840269,,cache,True,0,0,0.0,cache:ok,2206.25,True
+2,top_us_customer,baseline,C7,4,19,7146,1211,11.075145232956856,0.47774034820031375,11.553328103967942,,,False,0,0,0.0264,,C7,True
+2,top_us_customer,codemode,C7,1,19,537,247,2.133974325028248,0.5753078500274569,2.7134891420137137,,,False,0,0,0.00354,,C7,True
+2,top_us_customer,maxx_cold,C7,1,19,39,594,2.605923266033642,0.7486226820619777,3.3549059400102124,,claude-haiku-5-5,False,614,0,0.00031,claude-haiku-5-5:ok,C7,True
+2,top_us_customer,maxx,C7,0,19,0,0,0.0,0.758618563064374,0.7607552099507302,,cache,True,0,0,0.0,cache:ok,C7,True
+2,apac_distinct_products,baseline,13,3,7,3967,504,5.158073674887419,0.31489469192456454,5.47334651905112,,,False,0,0,0.01297,,13,True
+2,apac_distinct_products,codemode,13,1,7,532,118,1.2466914390679449,0.4239404139807448,1.6736804909305647,,,False,0,0,0.00224,,13,True
+2,apac_distinct_products,maxx_cold,13,1,7,34,414,2.0692893859231845,0.44353790092281997,2.5132343519944698,,claude-haiku-5-5,False,614,0,0.00022,claude-haiku-5-5:ok,13,True
+2,apac_distinct_products,maxx,13,0,7,0,0,0.0,0.42616239795461297,0.42832056793849915,,cache,True,0,0,0.0,cache:ok,13,True
+2,electronics_revenue_eur,baseline,2441.67 EUR,4,41,13322,2517,14.118185344035737,0.7810509140836075,14.899776211939752,,,False,0,0,0.05181,,2441.67,False
+2,electronics_revenue_eur,codemode,2441.67,1,41,553,567,4.575421461951919,0.9057851219549775,5.485021302010864,,,False,0,0,0.00678,,2441.67,True
+2,electronics_revenue_eur,maxx_cold,2441.67,1,41,55,829,3.7459919661050662,1.3933515960816294,5.139919054927304,,claude-haiku-5-5,False,614,0,0.00043,claude-haiku-5-5:ok,2441.67,True
+2,electronics_revenue_eur,maxx,2441.67,0,41,0,0,0.0,1.2343225640943274,1.2363462180364877,,cache,True,0,0,0.0,cache:ok,2441.67,True
+batch,price_gbp,maxx_batch,211.87,1,2,30,224,356.0745932098944,0.8305171660613269,0.0,,claude-haiku-5-5,False,614,0,6.1e-05,claude-haiku-5-5 (batch):ok,211.87,True
+batch,eu_revenue_usd,maxx_batch,2206.25,1,19,39,609,356.0745932098944,1.072787337936461,0.0,,claude-haiku-5-5,False,614,0,0.000157,claude-haiku-5-5 (batch):ok,2206.25,True
+batch,top_us_customer,maxx_batch,C7,1,19,39,704,356.0745932098944,0.8061774370726198,0.0,,claude-haiku-5-5,False,614,0,0.000181,claude-haiku-5-5 (batch):ok,C7,True
+batch,apac_distinct_products,maxx_batch,13,1,7,34,314,356.0745932098944,0.5273637349018827,0.0,,claude-haiku-5-5,False,0,614,0.000119,claude-haiku-5-5 (batch):ok,13,True
+batch,electronics_revenue_eur,maxx_batch,2441.67,1,41,55,924,356.0745932098944,1.2496855669887736,0.0,,claude-haiku-5-5,False,614,0,0.000237,claude-haiku-5-5 (batch):ok,2441.67,True

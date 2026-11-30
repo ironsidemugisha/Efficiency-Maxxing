@@ -157,7 +157,7 @@ maxx batch tasks.txt                                   # many tasks at half pric
 
 Optimizations 2, 3 and 6 need maxx to make its own model calls, so they only exist in API mode. In MCP mode your own Claude already does the thinking.
 
-Benchmark results for all modes: [`benchmark/results/`](benchmark/results/).
+**Benchmark ([report_v2](benchmark/results/report_v2.md)):** a repeat task with a warm cache takes a median 0.7 s and is 227× cheaper than the normal tool loop. A brand-new task is 73× cheaper and 2.3× faster. Accuracy was 100% across 65 runs.
 
 ## Can it break? How you'd know, and how to fix it
 

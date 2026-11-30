@@ -25,6 +25,8 @@ jobs:
           uv pip install -e ".[api]"
       - name: End-to-end tests (fake Gmail/Calendar, no secrets)
         run: .venv/bin/python tests/test_e2e.py
+      - name: Feature tests (library, scheduler, approvals, dashboard, brain, web, job hunt)
+        run: .venv/bin/python tests/test_features.py
       - name: API-mode tests (routing, caches, tool search, batch; fake model)
         run: .venv/bin/python tests/test_agent.py
       - name: Benchmark self-test (fake model, no API key)

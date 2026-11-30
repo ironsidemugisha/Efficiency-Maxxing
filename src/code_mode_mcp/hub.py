@@ -31,6 +31,7 @@ class ToolInfo:
     name: str
     description: str
     schema: dict
+    annotations: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -99,8 +100,9 @@ class Hub:
                             break
                     for t in listed:
                         py = pyident(f"{st.name}__{t.name}")
+                        ann = t.annotations.model_dump(exclude_none=True) if getattr(t, "annotations", None) else {}
                         self.tools[py] = ToolInfo(py, st.name, t.name, t.description or "",
-                                                  t.inputSchema or {"type": "object", "properties": {}})
+                                                  t.inputSchema or {"type": "object", "properties": {}}, ann)
                     st.session = session
                     st.ready.set()
                     log.info("connected %s (%d tools)", st.name, len(listed))
@@ -184,7 +186,13 @@ class Hub:
         try:
             return json.loads(text)
         except (ValueError, TypeError):
-            return text
+            pass
+        if len(texts) > 1:  # some servers send a list as one text item per element
+            try:
+                return [json.loads(t) for t in texts]
+            except (ValueError, TypeError):
+                pass
+        return text
 
 
 _AUTH = re.compile(r"\b(401|403|unauthori[sz]ed|forbidden|invalid[_ ]grant|token (has )?expired|"

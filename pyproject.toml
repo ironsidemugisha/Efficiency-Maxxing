@@ -1,11 +1,11 @@
 [project]
 name = "code-mode-mcp"
-version = "0.1.0"
+version = "0.3.0"
 description = "maxx: code mode for Claude. One MCP server that wraps all your other MCP tools so Claude writes one script that calls them all, instead of dozens of slow tool calls."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["mcp>=1.25,<2"]
+dependencies = ["mcp>=1.25,<2", "beautifulsoup4>=4.12"]
 
 [project.optional-dependencies]
 api = ["anthropic>=1"]

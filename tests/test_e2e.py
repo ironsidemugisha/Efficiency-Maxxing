@@ -36,7 +36,7 @@ async def main():
         init = await s.initialize()
         assert "maxx it" in (init.instructions or "")
         names = {t.name for t in (await s.list_tools()).tools}
-        assert names == {"maxx", "maxx_tools", "maxx_rerun"}, names
+        assert names == {"maxx", "maxx_tools", "maxx_rerun", "maxx_pending", "maxx_approve", "maxx_schedule"}, names
 
         listing = text(await s.call_tool("maxx_tools", {}))
         assert "google: ok (4 tools)" in listing and "flaky: ok (4 tools)" in listing, listing
@@ -55,9 +55,20 @@ async def main():
         add = (ROOT / "examples/workflows/add_events.py").read_text().replace(
             'EVENTS = [', 'EVENTS = [("Gym", "2026-11-30T07:00", "2026-11-30T08:00", ""),\n'
             '    ("Dentist", "2026-12-03T15:30", "2026-12-03T16:30", "cleaning"),')
+        # writes are held for approval, not made
         out = text(await s.call_tool("maxx", {"code": add}))
-        assert "created Q4 planning sync with Dana" in out and "created Dentist" in out, out
+        assert "[held for approval]" in out and "google__manage_event" in out, out
         assert "skipped (already on calendar) Gym" in out, out
+        pend = text(await s.call_tool("maxx_pending", {}))
+        assert pend.count("google__manage_event") == 2 and "Dentist" in pend, pend
+        out = text(await s.call_tool("maxx_approve", {"ids": ["all"]}))
+        assert out.count(" done: google__manage_event") == 2, out
+        assert "Nothing waiting" in text(await s.call_tool("maxx_pending", {}))
+        out = text(await s.call_tool("maxx", {"code": "print(google__get_events(user_google_email='x', time_min='2026-12-03T00:00', time_max='2026-12-04T00:00'))"}))
+        assert "Dentist" in out, out
+        # built-in brain server is reachable from scripts
+        out = text(await s.call_tool("maxx", {"code": "brain__remember(title='t', body='hello brain')\nprint(brain__recall(query='hello')[0]['title'])"}))
+        assert out.startswith("t"), out
 
         # 3. saved workflow reruns without the model
         assert "inbox" in text(await s.call_tool("maxx_rerun", {}))
@@ -78,8 +89,8 @@ async def main():
 
         # 5. errors come back as tracebacks; tool errors are catchable
         out = text(await s.call_tool("maxx", {"code":
-            "try:\n    google__manage_event(user_google_email='x', action='create')\n"
-            "except ToolError as e:\n    print('caught', 'needs summary' in str(e))\n1/0"}))
+            "try:\n    google__search_gmail_messages(user_google_email='x')\n"
+            "except ToolError as e:\n    print('caught', 'query' in str(e))\n1/0"}))
         assert "caught True" in out and "ZeroDivisionError" in out, out
 
         # 6. stray writes to fd 1 cannot corrupt the protocol; timeouts are enforced

@@ -3,19 +3,19 @@ from __future__ import annotations
 
 import json
 import logging
-import re
+import os
 import sys
 from contextlib import asynccontextmanager
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
-from . import agent, sandbox, stubs
-from .config import config_path, load_config, workflows_dir
+from . import approvals, library, scheduler, stubs
+from .config import config_path, load_config
 from .hub import Hub
 
 log = logging.getLogger("maxx")
 HUB: Hub | None = None
-NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 INSTRUCTIONS = """\
 maxx = code mode. When the user says "maxx it", "use maxx" or "code mode", or a
@@ -33,8 +33,13 @@ use the maxx tool instead of calling tools one at a time.
    fix the script and rerun. [auth] means the user must sign in again: show them
    the link or message. Tool results are usually text or JSON; print a small
    sample first if you don't know the shape.
-4. maxx(code, save_as="name") stores a script that worked;
-   maxx_rerun("name") reruns it later without rewriting it.
+4. Writes (send, delete, create, update...) are held, not made. The result lists
+   them. Show the user that list; call maxx_approve(ids) only after they say yes.
+5. maxx(code, save_as="name") stores a script that worked; maxx_rerun("name")
+   reruns it; maxx_schedule("name", "daily 8am") runs it on a schedule.
+6. Built-in servers: brain__* (the user's local notes: remember, recall,
+   get_note), web__* (fetch_page, extract, get_tables, fetch_json,
+   get_metadata) and, when an API key is set, ai__write (draft text).
 """
 
 
@@ -87,6 +92,11 @@ async def maxx_tools(query: str = "", limit: int = 20) -> str:
     return "from typing import Any, Literal\n\n" + "\n\n".join(stubs.stub(t) for t in found)
 
 
+def _write_mode() -> str:
+    m = os.environ.get("CODE_MODE_WRITES", "queue").strip().lower()
+    return m if m in approvals.MODES and m != "ask" else "queue"
+
+
 @mcp.tool()
 async def maxx(code: str, timeout_seconds: int = 120, save_as: str = "") -> str:
     """Maxx it: run ONE Python script that calls many tools, and return only what it prints.
@@ -101,48 +111,86 @@ async def maxx(code: str, timeout_seconds: int = 120, save_as: str = "") -> str:
     runs in a sandbox with no credentials; only tool calls reach your accounts.
     Print only the final, compact result.
 
-    save_as: optional name to save this script as a reusable workflow.
+    WRITES (send, delete, create, update, ...) are NOT made during the run: each
+    returns {"held": id} and is listed at the end. Show the user that list and
+    call maxx_approve only after they say yes.
+
+    save_as: optional name to save this script as a reusable workflow
+    (then `maxx run NAME` / `maxx schedule NAME daily 8am` work from a terminal).
     """
     hub = await _hub()
-    res = await sandbox.run(code, list(hub.tools), hub.call, timeout=max(5, min(timeout_seconds, 900)))
+    res, gate = await library.execute(hub, code, source="claude", mode=_write_mode(),
+                                      timeout=max(5, min(timeout_seconds, 900)))
     text = res.render()
+    if gate.held:
+        text += "\n" + gate.summary()
     log.info("maxx: %d tool calls, %.1fs, error=%s", res.tool_calls, res.seconds, bool(res.error))
     if save_as:
-        if not NAME_RE.match(save_as):
+        if not library.NAME_RE.match(save_as):
             return text + "\n[not saved: name must be letters, digits, - or _]"
         if res.error or res.timed_out:
             return text + "\n[not saved: script failed]"
-        d = workflows_dir()
-        d.mkdir(parents=True, exist_ok=True)
-        (d / f"{save_as}.py").write_text(code)
-        names = agent.used_tools(code, hub.tools)
-        (d / f"{save_as}.json").write_text(json.dumps(
-            {"tools": names, "schema_hash": agent.schema_hash(hub.tools, names)}))
-        text += f"\n[saved as workflow {save_as!r}]"
+        library.save(save_as, code, hub.tools)
+        text += f"\n[saved as workflow {save_as!r}: `maxx run {save_as}` in a terminal, or maxx_rerun]"
     return text
 
 
 @mcp.tool()
 async def maxx_rerun(name: str = "", timeout_seconds: int = 300) -> str:
-    """Rerun a script saved with maxx(save_as=...). Empty name lists saved workflows."""
-    d = workflows_dir()
+    """Rerun a saved workflow. Empty name lists saved workflows."""
     if not name:
-        names = sorted(p.stem for p in d.glob("*.py")) if d.exists() else []
-        return "Saved workflows: " + (", ".join(names) if names else "(none)")
-    if not NAME_RE.match(name) or not (d / f"{name}.py").exists():
-        return f"No workflow named {name!r}."
+        items = library.listing()
+        return "Saved workflows: " + (", ".join(i["name"] for i in items) if items else "(none)")
+    try:
+        code = library.load(name)
+    except (ValueError, FileNotFoundError) as e:
+        return str(e)
     hub = await _hub()
-    meta_path = d / f"{name}.json"
-    if meta_path.exists():
-        meta = json.loads(meta_path.read_text())
-        if agent.schema_hash(hub.tools, meta["tools"]) != meta["schema_hash"]:
-            changed = [n for n in meta["tools"] if n not in hub.tools] or meta["tools"]
-            return (f"[stale] The tools this workflow uses changed since it was saved ({', '.join(changed)}). "
-                    "It was not run. Get fresh stubs with maxx_tools, rewrite it, and save it again with "
-                    f"maxx(code, save_as={name!r}).")
-    res = await sandbox.run((d / f"{name}.py").read_text(), list(hub.tools), hub.call,
-                            timeout=max(5, min(timeout_seconds, 900)))
-    return res.render()
+    if changed := library.stale(name, hub.tools):
+        return (f"[stale] The tools this workflow uses changed since it was saved ({', '.join(changed)}). "
+                "It was not run. Get fresh stubs with maxx_tools, rewrite it, and save it again with "
+                f"maxx(code, save_as={name!r}).")
+    res, gate = await library.execute(hub, code, name=name, source="claude", mode=_write_mode(),
+                                      timeout=max(5, min(timeout_seconds, 900)))
+    return res.render() + ("\n" + gate.summary() if gate.held else "")
+
+
+@mcp.tool()
+async def maxx_pending() -> str:
+    """List writes waiting for the user's approval (from maxx runs and scheduled runs)."""
+    items = approvals.load_pending()
+    if not items:
+        return "Nothing waiting for approval."
+    return "\n".join(f"{i['id']}: {i['tool']}({json.dumps(i['args'], default=str)[:400]}) from {i.get('source')}"
+                     for i in items)
+
+
+@mcp.tool(annotations=ToolAnnotations(destructiveHint=True))
+async def maxx_approve(ids: list[str], reject: bool = False) -> str:
+    """Make (or with reject=True, drop) held writes. ONLY call this after the user
+    has seen the list of writes and said yes. ids: held ids, or ["all"]."""
+    sel = None if ids == ["all"] else ids
+    if reject:
+        return f"Rejected {approvals.reject(sel)} write(s)."
+    hub = await _hub()
+    return "\n".join(await approvals.approve(hub, sel)) or "No matching held writes."
+
+
+@mcp.tool()
+async def maxx_schedule(name: str, when: str = "") -> str:
+    """Run a saved workflow on a schedule, e.g. when="daily 8am", "weekdays 9am",
+    "every 30m", "hourly", "weekly mon 9am". when="off" removes it; empty lists schedules.
+    Scheduled runs hold every write for approval."""
+    try:
+        if not when:
+            s = scheduler.list_schedules()
+            return "\n".join(f"{n}: {v['spec']}" for n, v in s.items()) or "No schedules."
+        if when.strip().lower() in ("off", "none", "stop"):
+            return scheduler.unschedule(name)
+        library.load(name)
+        return scheduler.schedule(name, when)
+    except (ValueError, FileNotFoundError, RuntimeError) as e:
+        return f"[schedule failed] {e}"
 
 
 def serve():

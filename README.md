@@ -10,7 +10,9 @@ In a [30-run benchmark](benchmark/results/report.md) on Claude Sonnet 5.5, code 
 - **No Anthropic API key needed.** Your own Claude writes the code.
 - **Your accounts, your keys.** Each person configures their own servers; nothing is shared.
 - **Keys never enter the sandbox.** Scripts get an empty environment; only tool calls reach your accounts.
-- **Save a workflow once, rerun it forever**, from Claude or from the command line (cron-friendly, no model needed).
+- **Save a workflow once, rerun it forever**: `maxx run inbox-digest`, or on a schedule: `maxx schedule inbox-digest daily 8am`.
+- **Nothing gets sent, deleted or edited without your yes.** Writes are held for approval; `--dry-run` shows them all first.
+- **Built in:** a usage dashboard (`maxx dashboard`), a local second brain for notes, a web scraper, and a job-hunt workflow.
 
 ## Why it's faster
 
@@ -94,13 +96,15 @@ Example prompts:
 - "Summarize my unread inbox from today and add any meetings to my calendar. Maxx it."
 - "Maxx it: for every spreadsheet in my 'Invoices' Drive folder, total column D and give me one table."
 
-Claude sees three tools:
+Claude sees six tools:
 
 | Tool | What it does |
 |---|---|
-| `maxx(code, save_as=)` | Runs one script. Tools are functions named `<server>__<tool>` with keyword args. `parallel([(fn, {kwargs}), ...])` runs calls concurrently. Only `print()` output comes back. |
+| `maxx(code, save_as=)` | Runs one script. Tools are functions named `<server>__<tool>` with keyword args. `parallel([(fn, {kwargs}), ...])` runs calls concurrently. Only `print()` output comes back. Writes are held (see below). |
 | `maxx_tools(query)` | Returns typed Python stubs for matching tools. With no query, it lists every server and tool. |
 | `maxx_rerun(name)` | Reruns a saved script. With no name, it lists the saved scripts. |
+| `maxx_pending()` / `maxx_approve(ids)` | Lists held writes / makes them after you say yes (`["all"]` for all, `reject=True` to drop). |
+| `maxx_schedule(name, when)` | Runs a saved script on a schedule (`"daily 8am"`, `"off"` to stop). |
 
 ### Example workflow: inbox → calendar
 
@@ -132,7 +136,66 @@ python tests/test_e2e.py     # launches the server against a fake Gmail/Calendar
   ```
   Scripts then run in `docker run --network none --read-only --cap-drop ALL` with no access to your files, network or keys. Tool calls still work because they go through the host.
 - Tool arguments and results are never logged. Only call counts and timings go to stderr.
-- Write tools (send email, delete events) are as dangerous here as anywhere else. Claude Code still shows you the script before `maxx` runs, unless you've allowed the tool.
+- **Writes wait for you.** Any tool that sends, deletes, creates or edits (by its MCP annotations, or by its name when a server gives none) is not run during a script. From Claude it is held and listed; Claude must show you the list and call `maxx_approve` only after your yes. Scheduled runs hold every write. In a terminal, `maxx run` asks before each write and `maxx run NAME --dry-run` shows them all first and waits for one yes.
+
+## Workflows, schedules, approvals and the dashboard
+
+### 1. Script library + scheduler
+
+```bash
+maxx save inbox-digest examples/workflows/inbox_digest.py   # or from Claude: maxx(code, save_as="inbox-digest")
+maxx list                                                   # saved workflows, with their schedules
+maxx run inbox-digest                                       # run it now, no model involved
+maxx schedule inbox-digest daily 8am                        # also: hourly, every 30m, weekdays 9am, weekly mon 9am
+maxx schedules                                              # what's scheduled
+maxx fire inbox-digest                                      # trigger the scheduled job right now (tests the schedule)
+maxx unschedule inbox-digest
+```
+
+On macOS a schedule is a launchd agent (`~/Library/LaunchAgents/com.maxx.<name>.plist`); on Linux it's a crontab line. Output goes to `~/.config/maxx/logs/<name>.log`. Your API key is never written into the schedule: the job starts your login shell, which loads it from `~/.zshrc` like Terminal does. Your Mac has to be awake at the scheduled time; launchd runs a missed job when it wakes up.
+
+### 2. Dry-run / approve
+
+| How you run it | What happens to a write (send, delete, create, edit) |
+|---|---|
+| `maxx run NAME` in a terminal | Asks `Allow? [y]es / [n]o / [a]ll` before each write |
+| `maxx run NAME --dry-run` | Reads run, writes are collected, then shown as one list: `Make these writes now? [y/N]`. **No** keeps them as pending. |
+| `maxx run NAME --yes` | Writes run (use for scripts you trust) |
+| From Claude, or a scheduled run | Held as pending. `maxx pending` lists them, `maxx approve all` (or an id) makes them, `maxx reject all` drops them |
+
+Set `CODE_MODE_WRITES=allow` on the MCP server to turn holding off for Claude (not recommended).
+
+### 3. Usage dashboard
+
+`maxx dashboard` builds `~/.config/maxx/dashboard.html` and opens it in your browser: runs, spend, estimated savings vs the normal tool loop, a 14-day chart, your schedules, writes waiting for approval, and the last 60 runs. Every run is logged to `~/.config/maxx/runs.jsonl` (time, source, tool calls, cost, error), never arguments or results. "Saved" is an estimate calibrated on the benchmark ($0.0034 + $0.0012 per tool call), not a measurement.
+
+### 4. Second brain (built in)
+
+A local notes store (SQLite with full-text search at `~/.config/maxx/brain.db`). Scripts call `brain__remember(title, body, tags)`, `brain__recall(query, tag)`, `brain__get_note(title=)`, `brain__forget(id)`. From a terminal:
+```bash
+maxx brain add resume ~/Documents/resume.md
+maxx brain search payments
+```
+
+### 5. Web scraping (built in)
+
+`web__fetch_page(url)` (readable text, optional links), `web__extract(url, fields={"title": "h2 a", "link": "h2 a@href"}, item_selector="li.job")`, `web__get_tables(url)`, `web__fetch_json(url)`, `web__get_metadata(url)` (OpenGraph + JSON-LD). It respects robots.txt, caps pages at 5 MB, and is read-only. It doesn't run JavaScript, so pages that render everything client-side come back mostly empty: use the site's JSON API with `fetch_json` instead.
+
+`ai__write(prompt)` is also built in when `ANTHROPIC_API_KEY` is set (Haiku 5.5 by default, about $0.002 per draft), so one script can draft text.
+
+### 6. Job hunt (drafts only, never sends)
+
+[`examples/workflows/job_hunt.py`](examples/workflows/job_hunt.py) pulls PM roles from Remotive plus the Greenhouse and Lever boards you list at the top of the file, filters titles, ranks roles by overlap with your resume, and for the top 8 writes a tailored resume summary + bullets and an outreach note (all in parallel). Drafts are saved to your brain with the tag `job-hunt`. It never sends anything.
+
+```bash
+maxx brain add resume ~/Documents/resume.md
+maxx save job-hunt examples/workflows/job_hunt.py
+maxx run job-hunt
+maxx brain search job-hunt          # read the drafts
+maxx schedule job-hunt weekdays 9am # optional
+```
+
+Without an API key it still runs: you get matched keywords, which resume bullets to lead with, and a template note.
 
 ## API mode: maxx writes the script itself
 
@@ -183,6 +246,11 @@ Every failure lists which tool failed and why under `[N failed tool call(s)]`, s
 - **Getting an older version:** uvx caches installs. Run `uv cache clean` and restart Claude to pull the latest.
 - **`requires-python >=3.10` / Python 3.9 errors:** macOS ships Python 3.9, which is too old. Use the `uvx` install above: uv downloads its own Python 3.12 automatically. For a manual venv, run `uv venv --python 3.12`.
 - **Docker mode fails:** make sure Docker Desktop is running (`docker info`).
+- **A scheduled run didn't happen:** check `maxx schedules`, then `~/.config/maxx/logs/<name>.log`. `maxx fire <name>` runs it through launchd right now. If the log says the API key is missing, export it in `~/.zshrc` (not only in one Terminal tab).
+- **Claude says a write is "held":** that's the approval gate. Say yes to let Claude call `maxx_approve`, or run `maxx approve all`.
+- **`[stale]` when running a workflow:** a tool it uses changed its parameters. Re-save the fixed script with `maxx save NAME FILE`.
+- **`robots.txt disallows fetching`:** the site asked bots not to fetch that page. Use the site's API, or set `MAXX_WEB_IGNORE_ROBOTS=1` if you're allowed to.
+- **Job hunt says a source failed:** a company in `GREENHOUSE`/`LEVER` doesn't use that board. Remove it from the list.
 
 ## Settings
 
@@ -193,15 +261,28 @@ Every failure lists which tool failed and why under `[N failed tool call(s)]`, s
 | `CODE_MODE_WORKFLOWS` | `$CODE_MODE_HOME/workflows` | Saved scripts |
 | `CODE_MODE_SANDBOX` | `local` | `local` or `docker` |
 | `CODE_MODE_DOCKER_IMAGE` | `python:3.12-slim` | Image for docker mode |
+| `CODE_MODE_WRITES` | `queue` | MCP server write mode: `queue` (hold for approval), `dry-run`, `allow` |
+| `MAXX_SCHEDULER` | `launchd` (macOS) / `cron` | Schedule backend (`none` = registry only, for tests) |
+| `MAXX_BRAIN_DB` | `$CODE_MODE_HOME/brain.db` | Second-brain database |
+| `MAXX_WEB_IGNORE_ROBOTS` | unset | `1` skips the robots.txt check |
+
+Put `"builtins": false` in `servers.json` to turn off the built-in brain/web/ai servers.
 
 ## CLI
 
 Install the command once with `uv tool install git+https://github.com/ironsidemugisha/Efficiency-Maxxing`, then:
 ```
-maxx                 # MCP server over stdio (what Claude launches)
-maxx check           # connect to every server and show status
-maxx tools gmail     # print the stubs Claude sees
-maxx run inbox       # run a saved workflow or a .py file directly
+maxx                              # MCP server over stdio (what Claude launches)
+maxx check                        # connect to every server and show status
+maxx tools gmail                  # print the stubs Claude sees
+maxx save NAME FILE               # save a script as a workflow
+maxx list                         # saved workflows
+maxx run NAME|FILE [--dry-run|--yes]
+maxx schedule NAME daily 8am      # schedules, unschedule NAME, fire NAME
+maxx pending | approve all | reject all
+maxx dashboard                    # open the usage dashboard
+maxx brain add TITLE FILE | brain search WORDS
+maxx ask "task" | batch tasks.txt # API mode
 ```
 
 ## License

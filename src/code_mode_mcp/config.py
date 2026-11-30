@@ -42,15 +42,33 @@ def _expand(value, missing: set):
     return value
 
 
+def builtin_servers() -> dict[str, dict]:
+    """Servers that ship with maxx. Override or disable them in servers.json
+    (e.g. "brain": {"disabled": true}), or set "builtins": false to drop all."""
+    import sys
+    py = sys.executable
+    out = {
+        "brain": {"command": py, "args": ["-m", "code_mode_mcp.brain"],
+                  "env": {"CODE_MODE_HOME": str(HOME_DIR)}},
+        "web": {"command": py, "args": ["-m", "code_mode_mcp.web"]},
+    }
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        out["ai"] = {"command": py, "args": ["-m", "code_mode_mcp.ai_server"],
+                     "env": {"ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}"}}
+    return out
+
+
 def load_config(path: Path | None = None) -> dict[str, dict]:
     path = path or config_path()
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text())
-    servers = data.get("mcpServers", data)
+    data = json.loads(path.read_text()) if path.exists() else {}
+    servers = dict(data.get("mcpServers", data if "builtins" not in data else {}))
+    if data.get("builtins", True) is not False:
+        for name, spec in builtin_servers().items():
+            servers.setdefault(name, spec)
+    servers.pop("builtins", None)
     out = {}
     for name, spec in servers.items():
-        if spec.get("disabled"):
+        if not isinstance(spec, dict) or spec.get("disabled"):
             continue
         missing: set = set()
         spec = _expand(spec, missing)

@@ -134,6 +134,31 @@ python tests/test_e2e.py     # launches the server against a fake Gmail/Calendar
 - Tool arguments and results are never logged. Only call counts and timings go to stderr.
 - Write tools (send email, delete events) are as dangerous here as anywhere else. Claude Code still shows you the script before `maxx` runs, unless you've allowed the tool.
 
+## API mode: maxx writes the script itself
+
+In MCP mode (above), **your** Claude writes the script. maxx also has an API mode, where it calls the Anthropic API directly. It's useful for cron jobs, scripts, and running many tasks. API mode needs `ANTHROPIC_API_KEY` set in your environment (never paste it into chat):
+
+```bash
+uv tool install "code-mode-mcp[api] @ git+https://github.com/ironsidemugisha/Efficiency-Maxxing"
+maxx ask "summarize my unread inbox from today"        # one task, routed + cached
+maxx batch tasks.txt                                   # many tasks at half price (minutes to hours)
+```
+
+### The six optimizations, and where each one applies
+
+| # | Optimization | What it does | MCP mode | API mode |
+|---|---|---|---|---|
+| 1 | **Script cache** | A task seen before reruns its saved script with **no model call** ($0). The entry is invalidated automatically when a tool it uses changes schema. | ✓ via `maxx(save_as=)` + `maxx_rerun`. A stale workflow is refused instead of being run. | ✓ automatic, keyed by task text |
+| 2 | **Model routing** | Tries **Haiku 5.5** first, and moves up to **Sonnet 5.5**, then **Opus 5.5**, only if the script fails, passing the traceback along | ✗ (your Claude picks the model) | ✓ |
+| 3 | **Prompt caching** | The instructions plus stubs form a byte-stable, cached system prefix, so repeat calls pay about a tenth of the input price for it | ✗ (your client caches its own prompts) | ✓ |
+| 4 | **Parallel by default** | Every script runs independent calls together through `parallel()` | ✓ (server instructions) | ✓ (system prompt) |
+| 5 | **Tool search** | Sends only the stubs the task needs (once you have 15+ tools) | ✓ via `maxx_tools(query)` | ✓ automatic |
+| 6 | **Batch mode** | Runs many tasks through the Message Batches API at **50% off**. Failures fall back to the normal ladder. | ✗ | ✓ `maxx batch` |
+
+Optimizations 2, 3 and 6 need maxx to make its own model calls, so they only exist in API mode. In MCP mode your own Claude already does the thinking.
+
+Benchmark results for all modes: [`benchmark/results/`](benchmark/results/).
+
 ## Can it break? How you'd know, and how to fix it
 
 Yes. It depends on things that change: the MCP SDK, Python, Google's APIs, and your sign-ins. Here's how each one shows up:
@@ -156,6 +181,7 @@ Every failure lists which tool failed and why under `[N failed tool call(s)]`, s
 - **A server shows `error: missing environment variables: X`:** the config uses `${X}` but X isn't set. Pass it with `claude mcp add ... -e X=...` or put it in Desktop's `"env"` block.
 - **`maxx check` hangs on Google:** the first run of workspace-mcp downloads packages, which can take about a minute.
 - **Getting an older version:** uvx caches installs. Run `uv cache clean` and restart Claude to pull the latest.
+- **`requires-python >=3.10` / Python 3.9 errors:** macOS ships Python 3.9, which is too old. Use the `uvx` install above: uv downloads its own Python 3.12 automatically. For a manual venv, run `uv venv --python 3.12`.
 - **Docker mode fails:** make sure Docker Desktop is running (`docker info`).
 
 ## Settings

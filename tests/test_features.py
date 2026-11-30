@@ -354,8 +354,12 @@ def _job_hub(with_ai: bool):
         "mail__send_message": lambda **k: {"sent": True},          # exists, must never be called
     }
     if with_ai:
-        h["ai__write"] = lambda prompt, system="", max_tokens=900: {
-            "text": "1) TAILORED RESUME: Payments PM.\n=====\n2) OUTREACH: Hi [Name], I led checkout.", "cost_usd": 0.002}
+        h["ai__write"] = lambda prompt, system="", max_tokens=900: {"cost_usd": 0.002, "text": (
+            # one reply keeps the plain ===== layout...
+            "1) TAILORED RESUME: Payments PM.\n=====\n2) OUTREACH: Hi [Name], I led checkout." if "Figma" in prompt
+            # ...the other echoes the instructions above an extra ===== (as Haiku really did)
+            else "Two sections, divided by =====.\n\n=====\n\n**TAILORED RESUME**\nPayments PM.\n\n=====\n\n"
+                 "OUTREACH\n\nHi [Name], I led checkout.")}
     hub = FakeHub(h, annotations={"brain__remember": {"destructiveHint": False},
                                   "web__fetch_json": {"readOnlyHint": True},
                                   "brain__get_note": {"readOnlyHint": True},
@@ -364,19 +368,24 @@ def _job_hub(with_ai: bool):
 
 
 def _boards(url):
-    if "remotive" in url:
+    if "greenhouse" in url and url.endswith("/stripe/jobs"):
         return {"data": {"jobs": [
-            {"title": "Senior Product Manager, Payments", "company_name": "PayCo", "url": "https://x/1",
-             "candidate_required_location": "USA", "description": "<p>" + JOB_TEXT + "</p>"},
-            {"title": "Product Marketing Manager", "company_name": "Ads", "url": "https://x/2",
-             "candidate_required_location": "USA", "description": "marketing"},
-            {"title": "Project Manager", "company_name": "Build", "url": "https://x/3",
-             "candidate_required_location": "Remote", "description": "gantt"}]}}
-    if "greenhouse" in url and "/figma/" in url:
-        return {"data": {"jobs": [{"title": "Product Manager, Growth", "absolute_url": "https://gh/1",
-                                   "location": {"name": "Remote"}, "content": "&lt;p&gt;" + JOB_TEXT}]}}
-    if "lever" in url and "plaid" in url:
-        raise RuntimeError("HTTP 404")
+            {"id": 11, "title": "Senior Product Manager, Payments", "absolute_url": "https://gh/11",
+             "location": {"name": "USA"}},
+            {"id": 12, "title": "Product Marketing Manager", "absolute_url": "https://gh/12", "location": {"name": "USA"}},
+            {"id": 13, "title": "Project Manager", "absolute_url": "https://gh/13", "location": {"name": "Remote"}},
+            {"id": 14, "title": "Manager, Software Engineering - Production Engineering", "absolute_url": "https://gh/14",
+             "location": {"name": "Remote"}},
+            {"id": 15, "title": "Product Partner Manager", "absolute_url": "https://gh/15", "location": {"name": "Remote"}}]}}
+    if "greenhouse" in url and url.endswith("/figma/jobs"):
+        return {"data": {"jobs": [{"id": 21, "title": "Product Manager, Growth", "absolute_url": "https://gh/21",
+                                   "location": {"name": "Remote"}}]}}
+    if "greenhouse" in url and url.rsplit("/", 1)[-1] in ("11", "21"):     # detail: only matched roles are fetched
+        return {"data": {"content": "&lt;p&gt;" + JOB_TEXT}}
+    if "greenhouse" in url and "/jobs/" in url:
+        raise AssertionError(f"fetched detail for a role that did not match: {url}")
+    if "lever" in url and "spotify" in url:
+        raise RuntimeError("HTTP 404 for " + url)
     return {"data": {"jobs": []} if "greenhouse" in url else []}
 
 
@@ -388,9 +397,11 @@ async def _():
     assert not res.error, res.render()
     out = res.stdout
     assert "2 PM roles matched, top 2 drafted with AI" in out, out
-    assert "Senior Product Manager, Payments - PayCo" in out and "Product Manager, Growth - Figma" in out, out
+    assert "Senior Product Manager, Payments - Stripe" in out and "Product Manager, Growth - Figma" in out, out
     assert "Marketing" not in out and "Project Manager" not in out
-    assert "Sources that failed (skipped): api.lever.co plaid" in out, out
+    assert "Sources that failed (skipped): spotify (" in out and "404" in out, out
+    assert "Software Engineering" not in out and "Partner" not in out, out
+    assert "outreach: Hi [Name], I led checkout" in out and "OUTREACH" not in out.split("PM roles matched")[1], out
     assert len(notes) == 2 and all("OUTREACH DRAFT (not sent)" in b and "Hi [Name], I led checkout" in b
                                    for b in notes.values()), notes
     names = [c[0] for c in hub.calls]

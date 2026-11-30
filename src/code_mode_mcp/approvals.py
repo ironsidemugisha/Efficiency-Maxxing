@@ -141,7 +141,12 @@ def confirm_all(items: list[dict], ask_line=None) -> bool:
         if not sys.stdin or not sys.stdin.isatty():
             return False
         ask_line = lambda: input("Make these writes now? [y/N]: ")  # noqa: E731
-    return ask_line().strip().lower() in ("y", "yes")
+    try:
+        answer = ask_line()
+    except (EOFError, KeyboardInterrupt):  # closed or interrupted terminal = no
+        print(file=sys.stderr)
+        return False
+    return answer.strip().lower() in ("y", "yes")
 
 
 async def approve(hub, ids: list[str] | None) -> list[str]:

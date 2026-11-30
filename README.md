@@ -185,7 +185,7 @@ maxx brain search payments
 
 ### 6. Job hunt (drafts only, never sends)
 
-[`examples/workflows/job_hunt.py`](examples/workflows/job_hunt.py) pulls PM roles from Remotive plus the Greenhouse and Lever boards you list at the top of the file, filters titles, ranks roles by overlap with your resume, and for the top 8 writes a tailored resume summary + bullets and an outreach note (all in parallel). Drafts are saved to your brain with the tag `job-hunt`. It never sends anything.
+[`examples/workflows/job_hunt.py`](examples/workflows/job_hunt.py) pulls PM roles from the Greenhouse and Lever boards you list at the top of the file (Greenhouse boards are listed without descriptions, then only matching postings are fetched in full; boards over 5 MB or blocked by robots.txt are reported and skipped), filters titles, ranks roles by overlap with your resume, and for the top 8 writes a tailored resume summary + bullets and an outreach note (all in parallel). Drafts are saved to your brain with the tag `job-hunt`. It never sends anything.
 
 ```bash
 maxx brain add resume ~/Documents/resume.md
@@ -203,6 +203,7 @@ In MCP mode (above), **your** Claude writes the script. maxx also has an API mod
 
 ```bash
 uv tool install "code-mode-mcp[api] @ git+https://github.com/ironsidemugisha/Efficiency-Maxxing"
+# Intel Mac: if building cryptography fails, add  --no-build-package cryptography
 maxx ask "summarize my unread inbox from today"        # one task, routed + cached
 maxx batch tasks.txt                                   # many tasks at half price (minutes to hours)
 ```

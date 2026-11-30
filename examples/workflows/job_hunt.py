@@ -4,18 +4,18 @@
 # Save + run:    maxx save job-hunt examples/workflows/job_hunt.py && maxx run job-hunt
 # Read drafts:   maxx brain search job-hunt      (or ask Claude: "show my job-hunt drafts")
 #
-# Sources are public job-board APIs read through web__fetch_json:
-#   Remotive (remote jobs), plus any Greenhouse / Lever company boards you list below.
+# Sources are public job-board APIs read through web__fetch_json: the Greenhouse / Lever company
+# boards you list below. Greenhouse boards are listed without descriptions (big boards are several
+# MB with them), titles are filtered first, then only the matching postings are fetched in full.
 # Tailoring and outreach use ai__write (Haiku, about $0.002 per job) when ANTHROPIC_API_KEY is
 # set; without a key you still get matched keywords, resume bullets to lead with, and a template note.
 # Nothing here sends anything: the only write is saving drafts to your local brain.
 import re
 
-SEARCH = "product manager"                 # words a title must match (all of them, any order)
-TITLE_MUST = ["product", "manag"]          # every one must appear in the title
+TITLE_RE = r"\bproduct (manager|management|lead|owner)\b|\b(senior |group |principal |staff |lead )?pm\b"
 TITLE_SKIP = ["intern", "marketing manager", "project manager", "director", "vp "]
-GREENHOUSE = ["figma", "notion", "airtable", "anthropic", "stripe"]   # boards.greenhouse.io/<name>
-LEVER = ["plaid", "netflix"]                                         # jobs.lever.co/<name>
+GREENHOUSE = ["figma", "airtable", "anthropic", "stripe", "airbnb"]   # boards.greenhouse.io/<name>
+LEVER = ["spotify"]                                                  # jobs.lever.co/<name>
 MAX_JOBS = 8
 LOCATION_OK = ["remote", "united states", "us", "usa", "new york", "san francisco", "anywhere"]
 
@@ -23,8 +23,7 @@ resume = brain__get_note(title="resume")["body"]
 have_ai = "ai__write" in globals()
 
 # ---- 1. find roles: every source in parallel -------------------------------------------
-calls = [(web__fetch_json, {"url": "https://remotive.com/api/remote-jobs?search=" + SEARCH.replace(" ", "%20")})]
-calls += [(web__fetch_json, {"url": f"https://boards-api.greenhouse.io/v1/boards/{c}/jobs?content=true"}) for c in GREENHOUSE]
+calls = [(web__fetch_json, {"url": f"https://boards-api.greenhouse.io/v1/boards/{c}/jobs"}) for c in GREENHOUSE]
 calls += [(web__fetch_json, {"url": f"https://api.lever.co/v0/postings/{c}?mode=json"}) for c in LEVER]
 results = parallel(calls)
 
@@ -39,20 +38,17 @@ def strip_html(s):
 jobs, failed = [], []
 for (fn, kw), res in zip(calls, results):
     if isinstance(res, ToolError):
-        failed.append(kw["url"].split("/")[2] + " " + kw["url"].rstrip("/").split("/")[-1].split("?")[0])
+        src = kw["url"].split("/boards/")[-1].split("/postings/")[-1].split("/")[0].split("?")[0]
+        why = str(res).split(" failed: ", 1)[-1].replace("[tool error] web.fetch_json", "").strip()
+        failed.append(f"{src} ({' '.join(why.split())[:80]})")
         continue
     data = res["data"]
-    if "remotive.com" in kw["url"]:
-        for j in data.get("jobs", []):
-            jobs.append({"title": j["title"], "company": j["company_name"], "url": j["url"],
-                         "location": j.get("candidate_required_location") or "Remote",
-                         "text": strip_html(j.get("description"))})
-    elif "greenhouse" in kw["url"]:
+    if "greenhouse" in kw["url"]:
         company = kw["url"].split("/boards/")[1].split("/")[0]
         for j in data.get("jobs", []):
             jobs.append({"title": j["title"], "company": company.title(), "url": j["absolute_url"],
-                         "location": (j.get("location") or {}).get("name", ""),
-                         "text": strip_html(j.get("content"))})
+                         "location": (j.get("location") or {}).get("name", ""), "text": "",
+                         "detail": f"https://boards-api.greenhouse.io/v1/boards/{company}/jobs/{j['id']}"})
     else:
         company = kw["url"].split("/postings/")[1].split("?")[0]
         for j in data if isinstance(data, list) else []:
@@ -64,7 +60,7 @@ for (fn, kw), res in zip(calls, results):
 def fits(j):
     t = j["title"].lower()
     loc = j["location"].lower()
-    return (all(w in t for w in TITLE_MUST) and not any(w in t for w in TITLE_SKIP)
+    return (re.search(TITLE_RE, t) and not any(w in t for w in TITLE_SKIP)
             and (not loc or any(w in loc for w in LOCATION_OK)))
 
 
@@ -74,6 +70,12 @@ for j in jobs:
     if fits(j) and key not in seen:
         seen.add(key)
         picked.append(j)
+
+# Greenhouse lists come without descriptions: fetch just the matched postings, in parallel.
+need = [j for j in picked if j.get("detail")]
+for j, res in zip(need, parallel([(web__fetch_json, {"url": j["detail"]}) for j in need])):
+    if not isinstance(res, ToolError):
+        j["text"] = strip_html(res["data"].get("content"))
 
 # ---- 2. rank by overlap with the resume (cheap, no model) -------------------------------
 STOP = set("the and for with you our are will that this from your have who into their about what can all "
@@ -115,14 +117,30 @@ def prompt(j):
             "I fit, ending with a soft ask for a 15-minute chat. No subject line, no placeholders except [Name].")
 
 
+def split_reply(text):
+    """Models sometimes echo the instructions, drop the '=====' line or add their own, so find the
+    TAILORED RESUME / OUTREACH headings first and fall back to the '=====' blocks."""
+    head = r"(?im)^[ \t*#]*(?:\d\)\s*)?\**%s\**:?[ \t]*"
+    out = list(re.finditer(head % "OUTREACH", text))
+    if out:
+        before, outreach = text[:out[-1].start()], text[out[-1].end():]
+        tail = list(re.finditer(head % "TAILORED RESUME", before))
+        tailored = before[tail[-1].end():] if tail else before
+    else:
+        blocks = [b for b in re.split(r"(?m)^\s*=====+\s*$", text) if b.strip()]
+        tailored, outreach = (blocks[-2], blocks[-1]) if len(blocks) > 1 else (text, "")
+    clean = lambda t: re.sub(r"(?m)^\s*=====+\s*$", "", t).strip()  # noqa: E731
+    return clean(tailored), clean(outreach)
+
+
 drafts = []
 if have_ai and picked:
-    outs = parallel([(ai__write, {"prompt": prompt(j), "system": SYSTEM, "max_tokens": 900}) for j in picked])
+    outs = parallel([(ai__write, {"prompt": prompt(j), "system": SYSTEM, "max_tokens": 2500}) for j in picked])
 else:
     outs = [None] * len(picked)
 for j, o in zip(picked, outs):
     if o is not None and not isinstance(o, ToolError):
-        tailored, _, outreach = o["text"].partition("=====")
+        tailored, outreach = split_reply(o["text"])
     else:
         lead = "; ".join(best_bullets(j, 2)) or "my recent product work"
         tailored = ("Lead with these resume bullets:\n- " + "\n- ".join(best_bullets(j)) +
@@ -130,7 +148,7 @@ for j, o in zip(picked, outs):
                     (f"\nAddress if you can: {', '.join(j['gaps'])}" if j["gaps"] else ""))
         outreach = (f"Hi [Name], I saw the {j['title']} role at {j['company']}. {lead}. "
                     f"I'd love 15 minutes to hear what the team is focused on and share how I could help. Thanks!")
-    drafts.append({"j": j, "tailored": tailored.strip(), "outreach": re.sub(r"^\s*2\)\s*OUTREACH:?\s*", "", outreach.strip())})
+    drafts.append({"j": j, "tailored": tailored.strip(), "outreach": outreach.strip()})
 
 # ---- 4. save drafts to the brain (local only; nothing is sent) --------------------------
 if drafts:

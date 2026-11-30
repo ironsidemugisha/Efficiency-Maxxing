@@ -21,7 +21,7 @@ _client = None
 async def write(prompt: str, system: str = "", max_tokens: int = 1500,
                 model: str = "claude-haiku-5-5", effort: str = "low") -> dict[str, Any]:
     """Generate text with Claude (default Haiku 5.5, the cheapest). Use for tailoring,
-    summarizing or drafting inside a script. Returns {text, model, cost_usd}.
+    summarizing or drafting inside a script. Returns {text, model, cost_usd, truncated?}; raise max_tokens if truncated.
     Call many in parallel() for batches of drafts."""
     global _client
     import anthropic
@@ -38,7 +38,10 @@ async def write(prompt: str, system: str = "", max_tokens: int = 1500,
             + (getattr(u, "cache_read_input_tokens", 0) or 0) * pread
             + (getattr(u, "cache_creation_input_tokens", 0) or 0) * pwrite) / 1e6
     text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
-    return {"text": text, "model": model, "cost_usd": round(cost, 6)}
+    out = {"text": text, "model": model, "cost_usd": round(cost, 6)}
+    if r.stop_reason == "max_tokens":   # thinking + text ran out of room: say so instead of a silent cut
+        out["truncated"] = True
+    return out
 
 
 if __name__ == "__main__":

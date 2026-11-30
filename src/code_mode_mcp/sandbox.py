@@ -42,7 +42,7 @@ class RunResult:
         if self.timed_out:
             parts.append("[error] script timed out. Make fewer calls, use parallel(), or raise timeout_seconds.")
         if self.failures:
-            lines = [f"- {name}: {err.splitlines()[0][:300]}" for name, err in self.failures[:10]]
+            lines = [f"- {name}: {' '.join(err.split())[:300]}" for name, err in self.failures[:10]]
             if len(self.failures) > 10:
                 lines.append(f"- ... and {len(self.failures) - 10} more")
             parts.append(f"[{len(self.failures)} failed tool call(s)]\n" + "\n".join(lines))

@@ -225,6 +225,8 @@ Optimizations 2, 3 and 6 need maxx to make its own model calls, so they only exi
 
 **Benchmark ([report_v2](benchmark/results/report_v2.md)):** a repeat task with a warm cache takes a median 0.7 s and is 227× cheaper than the normal tool loop. A brand-new task is 73× cheaper and 2.3× faster. Accuracy was 100% across 65 runs.
 
+**Latest rerun ([report_v4](benchmark/results/report_v4.md), 2026-12-01):** the same results held. With a warm cache, maxx took a median 0.8 s and was 230× cheaper than the normal tool loop. A brand-new task was 72× cheaper and 2.9× faster. Every codemode and maxx answer was correct across 45 runs. Haiku wrote all 15 cold-run scripts without having to escalate to Sonnet.
+
 ## Can it break? How you'd know, and how to fix it
 
 Yes. It depends on things that change: the MCP SDK, Python, Google's APIs, and your sign-ins. Here's how each one shows up:
